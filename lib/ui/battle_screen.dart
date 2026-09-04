@@ -86,6 +86,7 @@ import 'avatars/avatar_sprites.dart' show AvatarAssignment, AvatarAtlas;
 import 'scenery/scenery_map.dart';
 import 'scenery/scenery_painter.dart';
 import 'battlefield_painter.dart';
+import 'battlefield_range_coverage.dart';
 import 'manuscript_theme.dart';
 import 'safe_layout.dart';
 import 'spell_card_painter.dart';
@@ -3582,6 +3583,10 @@ class _BattleScreenState extends State<BattleScreen>
     final local = _local;
     final config = widget.state.config;
     final foes = _opponents;
+    final spellRangeCoverage = computeSpellRangeCoverage(
+      widget.state,
+      widget.localPlayerId,
+    );
 
     final scaffold = Scaffold(
       backgroundColor: const Color(0xFF1A1008),
@@ -3743,6 +3748,7 @@ class _BattleScreenState extends State<BattleScreen>
                                           )
                                         : 0,
                                     casterPos: _local?.position,
+                                    spellRangeCoverage: spellRangeCoverage,
                                     minions: widget.state.minions
                                         .where((m) => m.isAlive)
                                         .toList(),

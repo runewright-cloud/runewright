@@ -14,6 +14,7 @@
 import 'dart:math';
 import 'dart:ui' as ui show Image;
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 
 import '../battle/models/effect_kind.dart' show SpellAffinity;
@@ -22,6 +23,9 @@ import '../battle/models/minion.dart';
 import '../battle/models/terrain.dart';
 import '../engine/hex_grid.dart';
 import 'avatars/avatar_sprites.dart';
+import 'battlefield_range_coverage.dart';
+import 'manuscript_theme.dart'
+    show kFriendlySpellRange, kHostileSpellRange;
 import 'scenery/scenery_tile.dart';
 
 // ── Pixel ↔ hex coordinate conversion (flat-top axial) ───────────────────────
@@ -513,6 +517,7 @@ class BattlefieldPainter extends CustomPainter {
     this.movePath = const [],
     this.spellRangeRadius = 0,
     this.casterPos,
+    this.spellRangeCoverage = const {},
     this.minions = const [],
     this.localTeamId,
     this.barrierRings = const {},
@@ -633,6 +638,10 @@ class BattlefieldPainter extends CustomPainter {
 
   /// Position of the local player, used for the spell range ring.
   final HexCoord? casterPos;
+
+  /// Current friendly/hostile spell reach, drawn as inset outlines so exact
+  /// tile-edge action highlights remain visually dominant.
+  final Map<HexCoord, SpellRangeCoverage> spellRangeCoverage;
 
   /// Live minions to render on the field.
   final List<Minion> minions;
@@ -910,9 +919,14 @@ class BattlefieldPainter extends CustomPainter {
         }
       }
     }
+    // Persistent team reach sits inside the normal tile edge. Action-specific
+    // highlights below use the exact edge and therefore remain dominant.
+    for (final entry in spellRangeCoverage.entries) {
+      _drawSpellRangeCoverage(canvas, entry.key, center, entry.value);
+    }
     // Move path (shown during movement phase, one highlight per step).
     for (final hex in movePath) {
-      _drawHighlight(canvas, hex, center, const Color(0xFF3A7FCC));
+      _drawHighlight(canvas, hex, center, kFriendlySpellRange);
     }
     // Spell target (on top of range tint).
     if (highlightHex != null) {
@@ -1199,6 +1213,40 @@ class BattlefieldPainter extends CustomPainter {
         ..color = const Color(0xFFB8860B).withValues(alpha: 0.12)
         ..style = PaintingStyle.fill,
     );
+  }
+
+  void _drawSpellRangeCoverage(
+    Canvas canvas,
+    HexCoord coord,
+    Offset center,
+    SpellRangeCoverage coverage,
+  ) {
+    // Scale down with the smallest supported board while retaining at least a
+    // one-pixel stroke and visible separation between the two `both` lanes.
+    final strokeWidth = (hexSize * 0.07).clamp(1.0, 2.0);
+    final outerInset = (hexSize * 0.12).clamp(1.5, 4.0);
+    final laneGap = (hexSize * 0.13).clamp(1.5, 4.0);
+    final pos = _hexToPixel(coord, center);
+
+    void outline(Color color, double inset) {
+      canvas.drawPath(
+        _hexPath(pos, inset: inset),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = strokeWidth,
+      );
+    }
+
+    switch (coverage) {
+      case SpellRangeCoverage.friendly:
+        outline(kFriendlySpellRange, outerInset);
+      case SpellRangeCoverage.hostile:
+        outline(kHostileSpellRange, outerInset);
+      case SpellRangeCoverage.both:
+        outline(kFriendlySpellRange, outerInset);
+        outline(kHostileSpellRange, outerInset + laneGap);
+    }
   }
 
   void _drawHighlight(
@@ -2387,12 +2435,13 @@ class BattlefieldPainter extends CustomPainter {
     );
   }
 
-  Path _hexPath(Offset center) {
+  Path _hexPath(Offset center, {double inset = 0}) {
+    final pathRadius = max(0.0, hexSize - inset);
     final path = Path();
     for (int i = 0; i < 6; i++) {
       final angle = pi / 3 * i;
-      final x = center.dx + hexSize * cos(angle);
-      final y = center.dy + hexSize * sin(angle);
+      final x = center.dx + pathRadius * cos(angle);
+      final y = center.dy + pathRadius * sin(angle);
       if (i == 0) {
         path.moveTo(x, y);
       } else {
@@ -2421,6 +2470,7 @@ class BattlefieldPainter extends CustomPainter {
       old.movePath.length != movePath.length ||
       old.spellRangeRadius != spellRangeRadius ||
       old.casterPos != casterPos ||
+      !mapEquals(old.spellRangeCoverage, spellRangeCoverage) ||
       old.minions.length != minions.length ||
       old.barrierRings.length != barrierRings.length ||
       old.castAnimations.length != castAnimations.length ||

@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rune_duel/battle/models/terrain.dart';
 import 'package:rune_duel/engine/hex_grid.dart';
 import 'package:rune_duel/ui/battlefield_painter.dart';
+import 'package:rune_duel/ui/battlefield_range_coverage.dart';
+import 'package:rune_duel/ui/manuscript_theme.dart';
 
 void main() {
   testWidgets('paints all TileEffect and CloudKind variants without throwing',
@@ -221,6 +223,136 @@ void main() {
       final released = await render(tester, clouds: [cloud]);
 
       expect(released, isNot(equals(empty)));
+    });
+  });
+
+  group('spell-range coverage', () {
+    Future<Uint8List> render(
+      WidgetTester tester, {
+      required Map<HexCoord, SpellRangeCoverage> coverage,
+      HexCoord? highlightHex,
+    }) async {
+      late Uint8List bytes;
+      await tester.runAsync(() async {
+        final recorder = ui.PictureRecorder();
+        BattlefieldPainter(
+          radius: 1,
+          hexSize: 24,
+          occupancy: const {},
+          spellRangeCoverage: coverage,
+          highlightHex: highlightHex,
+        ).paint(Canvas(recorder), const Size(300, 300));
+        final image = await recorder.endRecording().toImage(300, 300);
+        final data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        bytes = data!.buffer.asUint8List();
+      });
+      return bytes;
+    }
+
+    int colorPixels(Uint8List bytes, Color color) {
+      final argb = color.toARGB32();
+      final red = (argb >> 16) & 0xff;
+      final green = (argb >> 8) & 0xff;
+      final blue = argb & 0xff;
+      var count = 0;
+      for (var i = 0; i < bytes.length; i += 4) {
+        if (bytes[i] == red &&
+            bytes[i + 1] == green &&
+            bytes[i + 2] == blue &&
+            bytes[i + 3] == 0xff) {
+          count++;
+        }
+      }
+      return count;
+    }
+
+    Color colorAt(Uint8List bytes, int x, int y) {
+      final i = (y * 300 + x) * 4;
+      return Color.fromARGB(bytes[i + 3], bytes[i], bytes[i + 1], bytes[i + 2]);
+    }
+
+    testWidgets('friendly coverage renders an inset blue outline', (
+      tester,
+    ) async {
+      final bytes = await render(
+        tester,
+        coverage: {const HexCoord(0, 0): SpellRangeCoverage.friendly},
+      );
+
+      expect(colorPixels(bytes, kFriendlySpellRange), greaterThan(0));
+      expect(colorPixels(bytes, kHostileSpellRange), 0);
+    });
+
+    testWidgets('hostile coverage renders an inset red outline', (
+      tester,
+    ) async {
+      final bytes = await render(
+        tester,
+        coverage: {const HexCoord(0, 0): SpellRangeCoverage.hostile},
+      );
+
+      expect(colorPixels(bytes, kHostileSpellRange), greaterThan(0));
+      expect(colorPixels(bytes, kFriendlySpellRange), 0);
+    });
+
+    testWidgets('both coverage renders blue and red concentric outlines', (
+      tester,
+    ) async {
+      final bytes = await render(
+        tester,
+        coverage: {const HexCoord(0, 0): SpellRangeCoverage.both},
+      );
+
+      expect(colorPixels(bytes, kFriendlySpellRange), greaterThan(0));
+      expect(colorPixels(bytes, kHostileSpellRange), greaterThan(0));
+    });
+
+    testWidgets('exact-edge action highlight remains visually dominant', (
+      tester,
+    ) async {
+      final bytes = await render(
+        tester,
+        coverage: {const HexCoord(0, 0): SpellRangeCoverage.friendly},
+        highlightHex: const HexCoord(0, 0),
+      );
+
+      // The right-hand vertex is on the tile's exact boundary. The persistent
+      // range line is inset, so the later gold target stroke owns this pixel.
+      expect(colorAt(bytes, 174, 150), kIlluminationGold);
+    });
+
+    test('shouldRepaint detects same-size coverage coordinate changes', () {
+      final old = BattlefieldPainter(
+        radius: 2,
+        hexSize: 24,
+        occupancy: const {},
+        spellRangeCoverage: {const HexCoord(0, 0): SpellRangeCoverage.friendly},
+      );
+      final moved = BattlefieldPainter(
+        radius: 2,
+        hexSize: 24,
+        occupancy: const {},
+        spellRangeCoverage: {const HexCoord(1, 0): SpellRangeCoverage.friendly},
+      );
+
+      expect(moved.shouldRepaint(old), isTrue);
+    });
+
+    test('shouldRepaint detects same-size coverage classification changes', () {
+      final old = BattlefieldPainter(
+        radius: 2,
+        hexSize: 24,
+        occupancy: const {},
+        spellRangeCoverage: {const HexCoord(0, 0): SpellRangeCoverage.friendly},
+      );
+      final reclassified = BattlefieldPainter(
+        radius: 2,
+        hexSize: 24,
+        occupancy: const {},
+        spellRangeCoverage: {const HexCoord(0, 0): SpellRangeCoverage.both},
+      );
+
+      expect(reclassified.shouldRepaint(old), isTrue);
     });
   });
 }

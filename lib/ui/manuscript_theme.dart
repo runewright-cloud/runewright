@@ -36,8 +36,14 @@ const Color kInkMutedColor = Color(0xFF9A9488);
 /// moments (a key forged, a sigil completed), not general UI chrome.
 const Color kIlluminationGold = Color(0xFFB8860B);
 
+/// Azure used for friendly spell-range coverage on the battlefield.
+const Color kFriendlySpellRange = Color(0xFF3A7FCC);
+
 /// Rubric red -- manuscript-marginalia red, used for warnings.
 const Color kRubricRed = Color(0xFF7A1F1F);
+
+/// Semantic battlefield alias for opposing spell-range coverage.
+const Color kHostileSpellRange = kRubricRed;
 
 /// Gothic-feeling header style: bold, uppercase, letterspaced. Uses the
 /// platform serif fallback until a real display face is chosen.
