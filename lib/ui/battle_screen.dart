@@ -4062,6 +4062,7 @@ class _BattleScreenState extends State<BattleScreen>
             if (local != null)
               _PlayerHud(
                 avatar: local,
+                movementAllowance: _localMoveBudget,
                 // Same presentation-only adjustment as the opponent chips
                 // above: the bar is scaled to the pool this wizard started
                 // with, armor included.
@@ -4741,44 +4742,51 @@ class _ActionBar extends StatelessWidget {
       return Container(
         color: const Color(0xFF0F0804),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        child: Row(
-          children: [
-            _ActionButton(
-              label: 'MEDITATE',
-              color: const Color(0xFF2090E0),
-              enabled: !isBusy,
-              onTap: onMeditateMove,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                movePathLength > 0
-                    ? '$movePathLength step${movePathLength == 1 ? '' : 's'}'
-                          ' — tap last to undo'
-                    : 'Tap an adjacent tile to step, or stand fast',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'serif',
-                  fontSize: 13,
-                  color: movePathLength > 0
-                      ? kParchmentColor.withValues(alpha: 0.90)
-                      : kInkMutedColor,
-                  fontStyle: movePathLength > 0
-                      ? FontStyle.normal
-                      : FontStyle.italic,
-                ),
+        child: LayoutBuilder(
+          builder: (context, constraints) => Row(
+            children: [
+              _ActionButton(
+                label: 'MEDITATE',
+                color: const Color(0xFF2090E0),
+                enabled: !isBusy,
+                onTap: onMeditateMove,
+                compact: true,
               ),
-            ),
-            const SizedBox(width: 8),
-            _ActionButton(
-              label: 'MOVE',
-              color: const Color(0xFF3A7FCC),
-              // Always available -- an empty path submits as a free stay
-              // (as opposed to MEDITATE, which stays put for +25 mana).
-              enabled: !isBusy,
-              onTap: onConfirmMove,
-            ),
-          ],
+              const SizedBox(width: 8),
+              if (constraints.maxWidth >= 420)
+                Expanded(
+                  child: Text(
+                    movePathLength > 0
+                        ? '$movePathLength step${movePathLength == 1 ? '' : 's'}'
+                              ' — tap last to undo'
+                        : 'Tap an adjacent tile to step, or stand fast',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 13,
+                      color: movePathLength > 0
+                          ? kParchmentColor.withValues(alpha: 0.90)
+                          : kInkMutedColor,
+                      fontStyle: movePathLength > 0
+                          ? FontStyle.normal
+                          : FontStyle.italic,
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              const SizedBox(width: 8),
+              _ActionButton(
+                label: movePathLength > 0 ? 'CONFIRM MOVE' : 'STAY',
+                color: const Color(0xFF3A7FCC),
+                // Always available -- an empty path submits as a free stay
+                // (as opposed to MEDITATE, which stays put for +25 mana).
+                enabled: !isBusy,
+                onTap: onConfirmMove,
+                compact: true,
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -5320,12 +5328,14 @@ class _ActionButton extends StatelessWidget {
     required this.color,
     required this.enabled,
     required this.onTap,
+    this.compact = false,
   });
 
   final String label;
   final Color color;
   final bool enabled;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -5333,7 +5343,10 @@ class _ActionButton extends StatelessWidget {
     return GestureDetector(
       onTap: enabled ? onTap : null,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 8 : 14,
+          vertical: 7,
+        ),
         decoration: BoxDecoration(
           border: Border.all(color: fg, width: 1.5),
           borderRadius: BorderRadius.circular(3),
@@ -5342,8 +5355,8 @@ class _ActionButton extends StatelessWidget {
           label,
           style: TextStyle(
             fontFamily: 'serif',
-            fontSize: 12,
-            letterSpacing: 1.5,
+            fontSize: compact ? 10.5 : 12,
+            letterSpacing: compact ? 0.8 : 1.5,
             fontWeight: FontWeight.w600,
             color: fg,
           ),
@@ -5813,6 +5826,7 @@ class _PlayerHud extends StatelessWidget {
   const _PlayerHud({
     required this.avatar,
     required this.maxHp,
+    required this.movementAllowance,
     this.pendingManaSpend = 0,
     this.pendingHpSpend = 0,
     this.onOpenGraveyard,
@@ -5820,6 +5834,10 @@ class _PlayerHud extends StatelessWidget {
 
   final WizardAvatar avatar;
   final int maxHp;
+
+  /// The exact voluntary movement budget the selection UI is enforcing for
+  /// this turn, including a committed Dash when one is active.
+  final int movementAllowance;
 
   /// Mana a Boost run being planned right now would cost — previewed on the MP
   /// bar before the player commits (see _BattleScreenState._freeMoveCost).
@@ -5876,6 +5894,17 @@ class _PlayerHud extends StatelessWidget {
                 previewFraction: avatar.maxMana > 0
                     ? (manaAfter / avatar.maxMana).clamp(0.0, 1.0)
                     : 0.0,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'MOVE: $movementAllowance',
+                style: const TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 10,
+                  letterSpacing: 1,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF8AACED),
+                ),
               ),
               if (avatar.activeChainElement != null) ...[
                 const SizedBox(height: 4),
