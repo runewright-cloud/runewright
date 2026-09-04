@@ -306,52 +306,40 @@ void main() {
     await transportPeer.disconnect();
   });
 
-  // The solo/practice armor-seating epoch. Pinned as a literal pair rather
-  // than as `kBattleEngineVersion - 1` so a future bump has to come back here
-  // and say what it broke, instead of silently re-pointing this at the new
-  // neighbour. (The previous occupants of this group were v14 <-> v15, the
-  // Mutable Leylines Summon-and-Armor rekeying, and v13 <-> v14, the
-  // partial-formula affinity correction.)
+  // The solo/practice base-range config-parity epoch. Pinned as a literal
+  // pair rather than as `kBattleEngineVersion - 1` so a future bump has to
+  // come back here and say what it broke, instead of silently re-pointing the
+  // neighbour. (The previous occupant of this group was v15 <-> v16, the
+  // solo/practice armor-seating change.)
   //
-  // This bump is an unusual one for the gate, and the reasoning is worth
-  // keeping. Nothing a DUEL computes moves at all: `buildDuelBattleState`, the
-  // armor envelope and peer verification are untouched, so a v15 and a v16
-  // build would in fact agree on every networked match. What moved is
-  // `buildSoloBattleState`, which never received the chapter's certified armor
-  // and so built its wizard with `armor` null — no melee bonus, no Earth HP, no
-  // move or range term, no Charger or Muddy. A v16 build seats it.
+  // v16 hardcoded baseSpellRange 3 on both solo seats. v17 reads
+  // MatchConfig.baseRange, matching duel/network construction. The default UI
+  // remains behavior-identical because its config already supplies range 3.
   //
-  // It is still an engine bump, because this file gates the rules that turn
-  // match inputs into a canonical `BattleState`, not merely the ones two
-  // devices compare. Handed the same chapter and config, v15 and v16 compute
-  // different practice states — different opening HP, and armor is itself
-  // hashed per avatar (v6) — so they are different engines whether or not a
-  // peer is watching, and a solo replay golden must be able to say which one
-  // produced it.
+  // The field itself is not currently serialized into opening canonical bytes,
+  // but effectiveSpellRange controls cast legality and range-dependent
+  // resolution, so a non-default solo config changes subsequent deterministic
+  // behavior. No protocol, proof, circuit, VK, or Armor semantics move.
   //
-  // A chapter with no equipped armor is bit-identical across the bump: the
-  // seat is null on both sides of it. See docs/AETHERIAL_ARMOR.md §14.
-  group('v15 <-> v16 (solo/practice armor seating)', () {
-    test('this build declares engine v16', () {
-      expect(kBattleEngineVersion, 16,
-          reason: 'solo/practice construction now seats and applies the '
-              'chapter\'s certified Aetherial Armor, so a v15 and a v16 build '
-              'compute different practice states — opening HP and the hashed '
-              'armor record — from one chapter. docs/AETHERIAL_ARMOR.md §14');
+  group('v16 <-> v17 (solo/practice base-range config parity)', () {
+    test('this build declares engine v17', () {
+      expect(kBattleEngineVersion, 17,
+          reason: 'solo/practice now honors MatchConfig.baseRange instead of '
+              'hardcoding 3, matching duel/network construction');
       expect(kBattleProtocolVersion, 7,
           reason: 'no framing changed — there is no peer on this path at all');
       expect(kRulesetVersion, 3,
           reason: 'no proof semantics changed — the circuit is untouched');
     });
 
-    test('a v15 peer is refused by the capabilities gate', () async {
-      // The previous epoch is now the incompatible one. A v15 build agrees
-      // with v16 about every duel, but the gate is a build-identity check, not
+    test('a v16 peer is refused by the capabilities gate', () async {
+      // The previous epoch is now the incompatible one. A v16 build agrees
+      // with v17 about every duel, but the gate is a build-identity check, not
       // a per-match diff: it refuses on the declared epoch rather than trying
       // to prove which subset of the engine a given match would exercise.
       final localIdentity = await Identity.ephemeral();
       final chapter = await makeChapter(
-        idSuffix: 'a15',
+        idSuffix: 'a16',
         ownerPubkeyHex: await localIdentity.ownerPubkeyHex(),
       );
 
@@ -363,7 +351,7 @@ void main() {
         localChapter: chapter,
         hostConfig: const MatchConfig(),
       );
-      final forfeitReason = fakePeer(transportPeer, engineVersion: 15);
+      final forfeitReason = fakePeer(transportPeer, engineVersion: 16);
 
       await expectLater(
         local,
@@ -372,8 +360,8 @@ void main() {
           'message',
           allOf(
             contains('battle engine version mismatch'),
-            contains('local=16'),
-            contains('peer=15'),
+            contains('local=17'),
+            contains('peer=16'),
           ),
         )),
       );
@@ -384,10 +372,10 @@ void main() {
       await transportPeer.disconnect();
     });
 
-    test('a host config pinned to v15 is refused as well', () async {
-      const v15Config = MatchConfig(battleEngineVersion: 15);
-      expect(const MatchConfig().matches(v15Config), isFalse);
-      expect(v15Config.battleEngineVersion, isNot(kBattleEngineVersion));
+    test('a host config pinned to v16 is refused as well', () async {
+      const v16Config = MatchConfig(battleEngineVersion: 16);
+      expect(const MatchConfig().matches(v16Config), isFalse);
+      expect(v16Config.battleEngineVersion, isNot(kBattleEngineVersion));
     });
   });
 

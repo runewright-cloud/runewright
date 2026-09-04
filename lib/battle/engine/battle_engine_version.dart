@@ -651,13 +651,29 @@
 //
 // See docs/AETHERIAL_ARMOR.md §14.
 //
+// v17 (2026-09-04, solo/practice base-range config parity) — solo/practice
+// construction now gives both the local wizard and practice dummy
+// `MatchConfig.baseRange`, matching duel and network/N-player construction.
+// v16 hardcoded the default 3 at both solo seats, so non-default solo configs
+// silently diverged from every other construction path. Default UI practice
+// sessions remain behavior-identical because they already use base range 3.
+//
+// `baseSpellRange` is not currently present in the opening canonical bytes,
+// but `effectiveSpellRange` controls cast legality and other range-dependent
+// resolution, so later deterministic behavior changes for a legitimate match
+// input and the engine epoch must move. Its composition is unchanged: the
+// configured base still combines with certified Water Armor and active range
+// status modifiers. No Armor arithmetic or semantics changed. No wire or proof
+// semantics changed either: `kBattleProtocolVersion` stays 7,
+// `kRulesetVersion` stays 3, and circuits and verification keys are untouched.
+//
 /// The deterministic battle-engine consensus epoch this build implements.
 ///
 /// The single canonical definition — [MatchConfig.battleEngineVersion] and
 /// [DeviceCapabilities.battleEngineVersion] both default to it rather than
 /// restating a literal, exactly as `MatchConfig.rulesetVersion` derives from
 /// `kRulesetVersion`. See this file's header for what forces a bump.
-const int kBattleEngineVersion = 16;
+const int kBattleEngineVersion = 17;
 
 /// What a peer that predates the engine-version gate implicitly declares: it
 /// omits the field, and an omitted field cannot be read as agreement.

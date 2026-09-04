@@ -2,7 +2,8 @@
 //
 // solo_armor_seating_test.dart — the chapter's equipped Aetherial Armor
 // reaches a solo/practice wizard, and means the same thing there as in a duel
-// (engine v16, docs/AETHERIAL_ARMOR.md §14).
+// (engine v16, docs/AETHERIAL_ARMOR.md §14), and solo construction takes its
+// base spell range from MatchConfig (engine v17).
 //
 // These began as characterization tests pinning the bug: `buildSoloBattleState`
 // never received an armor, so the local `WizardAvatar` was built with the field
@@ -18,10 +19,8 @@
 // opened at, a keyword's effect actually landing — not "a field is set", for
 // the reason armor_numerical_effects_test.dart's header gives.
 //
-// The one thing deliberately NOT fixed and pinned here as a follow-up: solo
-// hardcodes `baseSpellRange: 3` where the duel seat uses `config.baseRange`.
-// Untouched by this change and recorded so the armor fix cannot silently ride
-// along with it.
+// The former follow-up characterization for solo's hardcoded
+// `baseSpellRange: 3` is now the regression for its MatchConfig-backed value.
 
 import 'dart:io';
 
@@ -567,16 +566,19 @@ void main() {
     });
   });
 
-  // ── 8. Recorded follow-up, deliberately not fixed ───────────────────────
+  // ── 8. Solo base range follows MatchConfig ──────────────────────────────
 
-  group('follow-up: solo baseSpellRange divergence (NOT fixed here)', () {
-    test('solo still hardcodes 3 where the duel seat uses config.baseRange',
-        () {
+  group('solo baseSpellRange follows MatchConfig', () {
+    test('non-default range reaches the local, dummy, and duel avatars', () {
       const config = MatchConfig(baseRange: 5);
       final solo = buildSoloBattleState(_chapter(), config,
           localOwnerPubkeyHex: _localHex);
-      expect(_local(solo).baseSpellRange, 3,
-          reason: 'out of scope for the armor fix; recorded so it is not lost');
+      expect(_local(solo).baseSpellRange, 5);
+      expect(
+          solo.state.avatars
+              .firstWhere((avatar) => avatar.playerId == 'dummy')
+              .baseSpellRange,
+          5);
 
       final duel = buildDuelBattleState(
         config: config,
@@ -590,6 +592,33 @@ void main() {
               .firstWhere((a) => a.playerId == _localHex)
               .baseSpellRange,
           5);
+    });
+
+    test('the default config remains range 3 for both solo avatars', () {
+      final solo = buildSoloBattleState(_chapter(), const MatchConfig(),
+          localOwnerPubkeyHex: _localHex);
+      expect(_local(solo).baseSpellRange, 3);
+      expect(
+          solo.state.avatars
+              .firstWhere((avatar) => avatar.playerId == 'dummy')
+              .baseSpellRange,
+          3);
+    });
+
+    test('non-default base range composes with the Water armor bonus', () {
+      const config = MatchConfig(baseRange: 5);
+      final armor = armorOf(kWaterArmorCodes);
+      expect(armor.spellRangeBonus, 1);
+
+      final solo = buildSoloBattleState(
+        _chapter(armorSpellId: 'armor_water'),
+        config,
+        localOwnerPubkeyHex: _localHex,
+        armor: armor,
+      );
+      expect(_local(solo).baseSpellRange, 5);
+      expect(_local(solo).effectiveSpellRange, 6,
+          reason: 'MatchConfig base 5 + certified Water armor range 1');
     });
   });
 }

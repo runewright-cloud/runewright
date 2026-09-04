@@ -118,7 +118,7 @@ SoloBattleSetup buildSoloBattleState(
     maxMana: maxMana,
     position: spawnPos,
     teamId: 'solo',
-    baseSpellRange: 3,
+    baseSpellRange: config.baseRange,
     accoutrements: accoutrements,
     armor: armor,
   );
@@ -136,7 +136,7 @@ SoloBattleSetup buildSoloBattleState(
     maxMana: dummyMaxMana,
     position: dummyPos,
     teamId: 'foe',
-    baseSpellRange: 3,
+    baseSpellRange: config.baseRange,
     accoutrements: [
       const Accoutrement(id: 'dummy_gem', kind: AccoutrementKind.manaGem),
     ],
